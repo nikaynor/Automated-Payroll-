@@ -1,0 +1,1282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Automated Payroll & Attendance System</title>
+    
+    <!-- Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        primary: { 50: '#eff6ff', 100: '#dbeafe', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' },
+                        slate: { 800: '#1e293b', 900: '#0f172a' }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Transitions */
+        .tab-content { display: none; animation: fadeIn 0.3s ease-in-out; }
+        .tab-content.active { display: block; }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .nav-item.active { background-color: #eff6ff; color: #2563eb; font-weight: 600; border-right: 3px solid #2563eb; }
+        
+        /* Table Styles */
+        th { white-space: nowrap; }
+        td { white-space: nowrap; }
+        
+        /* Toast Notification */
+        #toast-container { position: fixed; bottom: 1.5rem; right: 1.5rem; z-index: 50; display: flex; flex-direction: column; gap: 0.5rem; }
+        .toast { padding: 1rem 1.5rem; border-radius: 0.5rem; color: white; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1); opacity: 0; transform: translateX(100%); transition: all 0.3s ease-out; }
+        .toast.show { opacity: 1; transform: translateX(0); }
+        .toast-success { background-color: #10b981; }
+        .toast-error { background-color: #ef4444; }
+        .toast-info { background-color: #3b82f6; }
+    </style>
+</head>
+<body class="flex h-screen overflow-hidden text-slate-800">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-white border-r border-slate-200 flex flex-col hidden md:flex z-20 shadow-sm relative">
+        <div class="h-16 flex items-center px-6 border-b border-slate-200">
+            <i class="ph ph-fingerprint text-2xl text-primary-600 mr-2"></i>
+            <h1 class="text-lg font-bold text-slate-900 tracking-tight">PayFlow Pro</h1>
+        </div>
+        
+        <nav class="flex-1 overflow-y-auto py-4">
+            <ul class="space-y-1">
+                <li>
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-item w-full flex items-center px-6 py-3 text-slate-600 hover:bg-slate-50 transition-colors active">
+                        <i class="ph ph-squares-four text-xl mr-3"></i> Dashboard
+                    </button>
+                </li>
+                <li>
+                    <button onclick="switchTab('employees')" id="nav-employees" class="nav-item w-full flex items-center px-6 py-3 text-slate-600 hover:bg-slate-50 transition-colors">
+                        <i class="ph ph-users text-xl mr-3"></i> Employee Master
+                    </button>
+                </li>
+                <li>
+                    <button onclick="switchTab('logs')" id="nav-logs" class="nav-item w-full flex items-center px-6 py-3 text-slate-600 hover:bg-slate-50 transition-colors">
+                        <i class="ph ph-list-numbers text-xl mr-3"></i> Raw Logs
+                    </button>
+                </li>
+                <li>
+                    <button onclick="switchTab('attendance')" id="nav-attendance" class="nav-item w-full flex items-center px-6 py-3 text-slate-600 hover:bg-slate-50 transition-colors">
+                        <i class="ph ph-calendar-check text-xl mr-3"></i> Attendance Extract
+                    </button>
+                </li>
+                <li>
+                    <button onclick="switchTab('payroll')" id="nav-payroll" class="nav-item w-full flex items-center px-6 py-3 text-slate-600 hover:bg-slate-50 transition-colors">
+                        <i class="ph ph-wallet text-xl mr-3"></i> Payroll Summary
+                    </button>
+                </li>
+            </ul>
+        </nav>
+        
+        <div class="p-4 border-t border-slate-200">
+            <div class="bg-primary-50 rounded-lg p-4 text-sm">
+                <p class="font-semibold text-primary-700 mb-1">System Status</p>
+                <p class="text-slate-600 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Engine Online</p>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-screen overflow-hidden bg-slate-50">
+        <!-- Mobile Header -->
+        <header class="md:hidden h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-20">
+            <div class="flex items-center">
+                <i class="ph ph-fingerprint text-2xl text-primary-600 mr-2"></i>
+                <h1 class="text-lg font-bold text-slate-900">PayFlow Pro</h1>
+            </div>
+            <button onclick="document.getElementById('mobile-menu').classList.toggle('hidden')" class="text-slate-600">
+                <i class="ph ph-list text-2xl"></i>
+            </button>
+        </header>
+
+        <!-- Mobile Menu (Hidden by default) -->
+        <div id="mobile-menu" class="md:hidden hidden bg-white border-b border-slate-200 absolute w-full z-10 top-16 shadow-lg">
+            <nav class="py-2 flex flex-col">
+                <button onclick="switchTab('dashboard'); this.parentElement.parentElement.classList.add('hidden')" class="px-6 py-3 text-left text-slate-700 hover:bg-slate-50">Dashboard</button>
+                <button onclick="switchTab('employees'); this.parentElement.parentElement.classList.add('hidden')" class="px-6 py-3 text-left text-slate-700 hover:bg-slate-50">Employee Master</button>
+                <button onclick="switchTab('logs'); this.parentElement.parentElement.classList.add('hidden')" class="px-6 py-3 text-left text-slate-700 hover:bg-slate-50">Raw Logs</button>
+                <button onclick="switchTab('attendance'); this.parentElement.parentElement.classList.add('hidden')" class="px-6 py-3 text-left text-slate-700 hover:bg-slate-50">Attendance Extract</button>
+                <button onclick="switchTab('payroll'); this.parentElement.parentElement.classList.add('hidden')" class="px-6 py-3 text-left text-slate-700 hover:bg-slate-50">Payroll Summary</button>
+            </nav>
+        </div>
+
+        <!-- Scrollable Content Area -->
+        <div class="flex-1 overflow-auto p-4 md:p-8 flex flex-col justify-between">
+            
+            <div class="flex-1">
+                <!-- VIEW: Dashboard -->
+                <div id="view-dashboard" class="tab-content active max-w-6xl mx-auto">
+                    <header class="mb-8">
+                        <h2 class="text-2xl font-bold text-slate-900">System Dashboard</h2>
+                        <p class="text-slate-500">Overview of your automated payroll system</p>
+                    </header>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-blue-600 mr-4">
+                                <i class="ph ph-users text-2xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-slate-500 font-medium">Total Employees</p>
+                                <p class="text-2xl font-bold text-slate-900" id="dash-emp-count">0</p>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-purple-100 flex items-center justify-center text-purple-600 mr-4">
+                                <i class="ph ph-list-numbers text-2xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-slate-500 font-medium">Raw Logs Processed</p>
+                                <p class="text-2xl font-bold text-slate-900" id="dash-log-count">0</p>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center text-green-600 mr-4">
+                                <i class="ph ph-calendar-check text-2xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-slate-500 font-medium">Attendance Records</p>
+                                <p class="text-2xl font-bold text-slate-900" id="dash-att-count">0</p>
+                            </div>
+                        </div>
+                        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex items-center">
+                            <div class="w-12 h-12 rounded-full bg-orange-100 flex items-center justify-center text-orange-600 mr-4">
+                                <i class="ph ph-warning-circle text-2xl"></i>
+                            </div>
+                            <div>
+                                <p class="text-sm text-slate-500 font-medium">Anomalies & Halfdays</p>
+                                <p class="text-2xl font-bold text-slate-900" id="dash-anomaly-count">0</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-8">
+                        <h3 class="text-lg font-bold text-slate-800 mb-4">Quick Start Guide</h3>
+                        <ol class="list-decimal list-inside space-y-3 text-slate-600">
+                            <li>Go to <strong>Employee Master</strong> to ensure your employee roster and daily rates are set up. Use the "Batch Import" option to upload many employees at once from Excel.</li>
+                            <li>Navigate to <strong>Raw Logs</strong>. You can now paste Excel tables directly, paste CSV data, or upload raw files using the "Load CSV/Txt File" button.</li>
+                            <li>The system automatically processes the data into the <strong>Attendance Extract</strong> using the 8AM-5PM rule logic. Missing logs automatically credit <strong>4.0 Net Hours (Halfday)</strong>.</li>
+                            <li>Check the <strong>Payroll Summary</strong> to view calculated wages, overtime, and exact pro-rated late deductions.</li>
+                        </ol>
+                    </div>
+                </div>
+
+                <!-- VIEW: Employee Master -->
+                <div id="view-employees" class="tab-content max-w-6xl mx-auto">
+                    <header class="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div>
+                            <h2 class="text-2xl font-bold text-slate-900">Employee Master</h2>
+                            <p class="text-slate-500">Manage employee details and daily rates</p>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <button onclick="exportEmployees()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-medium flex items-center transition-colors">
+                                <i class="ph ph-download-simple mr-2"></i> Export CSV
+                            </button>
+                            <button onclick="toggleModal('batch-employee-modal')" class="bg-slate-800 hover:bg-slate-900 text-white px-4 py-2 rounded-lg font-medium flex items-center transition-colors">
+                                <i class="ph ph-squares-four mr-2"></i> Batch Import
+                            </button>
+                            <button onclick="toggleModal('employee-modal')" class="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg font-medium flex items-center transition-colors">
+                                <i class="ph ph-plus mr-2"></i> Add Employee
+                            </button>
+                        </div>
+                    </header>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-slate-50 text-slate-500 text-sm border-b border-slate-200">
+                                        <th class="py-3 px-4 font-semibold">Employee ID</th>
+                                        <th class="py-3 px-4 font-semibold">Name</th>
+                                        <th class="py-3 px-4 font-semibold">Position</th>
+                                        <th class="py-3 px-4 font-semibold">Department</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Daily Rate</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Hourly Rate</th>
+                                        <th class="py-3 px-4 font-semibold text-right">OT Rate</th>
+                                        <th class="py-3 px-4 font-semibold text-center">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="employee-table-body" class="text-sm text-slate-700 divide-y divide-slate-100">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: Raw Logs -->
+                <div id="view-logs" class="tab-content max-w-6xl mx-auto">
+                    <header class="mb-6">
+                        <h2 class="text-2xl font-bold text-slate-900">Raw Logs</h2>
+                        <p class="text-slate-500">Import your raw biometric data here</p>
+                    </header>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
+                        <h3 class="text-md font-bold text-slate-800 mb-2">Import CSV or Excel Data</h3>
+                        <p class="text-sm text-slate-500 mb-4 font-normal">
+                            Paste raw logs from Excel directly (it handles tab-separation automatically!), standard CSV text, or load a file from your computer. 
+                            <span class="block mt-1 text-xs text-primary-600 font-semibold">Expected columns: Employee ID, Punch Date/Time, Device, State, Verification, Work Code</span>
+                        </p>
+                        
+                        <textarea id="csv-input" class="w-full h-32 p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none font-mono text-sm mb-4" placeholder="101,2026-05-20 07:45:00,1,1,1,0&#10;101,2026-05-20 17:15:00,1,1,1,0"></textarea>
+                        
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="processCSV()" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-lg font-medium transition-colors flex items-center">
+                                <i class="ph ph-arrows-down-up mr-2"></i> Process Logs
+                            </button>
+                            <button onclick="document.getElementById('file-upload').click()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-5 py-2 rounded-lg font-medium transition-colors flex items-center">
+                                <i class="ph ph-file-arrow-up mr-2"></i> Load CSV/Txt File
+                            </button>
+                            <input type="file" id="file-upload" class="hidden" accept=".csv,.txt" onchange="handleFileUpload(event)">
+                            
+                            <button onclick="loadSampleLogs()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-5 py-2 rounded-lg font-medium transition-colors">
+                                Load Sample Data
+                            </button>
+                            <button onclick="clearLogs()" class="bg-red-50 text-red-600 hover:bg-red-100 px-5 py-2 rounded-lg font-medium transition-colors sm:ml-auto">
+                                Clear Data
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="overflow-x-auto h-[400px]">
+                            <table class="w-full text-left border-collapse relative">
+                                <thead class="sticky top-0 bg-slate-50 shadow-sm z-10">
+                                    <tr class="text-slate-500 text-sm border-b border-slate-200">
+                                        <th class="py-3 px-4 font-semibold">Emp ID</th>
+                                        <th class="py-3 px-4 font-semibold">Punch Date & Time</th>
+                                        <th class="py-3 px-4 font-semibold">Device</th>
+                                        <th class="py-3 px-4 font-semibold">State</th>
+                                        <th class="py-3 px-4 font-semibold">Verification</th>
+                                        <th class="py-3 px-4 font-semibold">Work Code</th>
+                                        <th class="py-3 px-4 font-semibold bg-blue-50 text-blue-800">Date (Calc)</th>
+                                        <th class="py-3 px-4 font-semibold bg-blue-50 text-blue-800">Time (Calc)</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logs-table-body" class="text-sm text-slate-700 divide-y divide-slate-100">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: Attendance Extract -->
+                <div id="view-attendance" class="tab-content max-w-7xl mx-auto">
+                    <header class="mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                        <div>
+                            <h2 class="text-2xl font-bold text-slate-900">Attendance Extract</h2>
+                            <p class="text-slate-500">Automatically calculated daily attendance based on rules</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="exportAttendance()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg font-medium flex items-center transition-colors">
+                                <i class="ph ph-download-simple mr-2"></i> Export CSV
+                            </button>
+                            <button onclick="generateAttendance()" class="bg-primary-600 hover:bg-primary-700 text-white px-4 py-2 rounded-lg font-medium flex items-center transition-colors">
+                                <i class="ph ph-arrows-clockwise mr-2"></i> Recalculate
+                            </button>
+                        </div>
+                    </header>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="overflow-x-auto h-[600px]">
+                            <table class="w-full text-left border-collapse relative">
+                                <thead class="sticky top-0 z-10 shadow-sm">
+                                    <tr class="bg-slate-800 text-white text-xs uppercase tracking-wider">
+                                        <th class="py-3 px-4 font-semibold">Emp ID</th>
+                                        <th class="py-3 px-4 font-semibold">Date</th>
+                                        <th class="py-3 px-4 font-semibold">Actual In</th>
+                                        <th class="py-3 px-4 font-semibold">Actual Out</th>
+                                        <th class="py-3 px-4 font-semibold bg-primary-700">Adjusted In</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Gross Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Break</th>
+                                        <th class="py-3 px-4 font-semibold text-right bg-emerald-700">Net Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Reg Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right text-orange-200">OT Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right text-red-300">Late (Mins)</th>
+                                        <th class="py-3 px-4 font-semibold">Remarks</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="attendance-table-body" class="text-sm text-slate-700 divide-y divide-slate-200">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- VIEW: Payroll Summary -->
+                <div id="view-payroll" class="tab-content max-w-7xl mx-auto">
+                    <header class="mb-6">
+                        <h2 class="text-2xl font-bold text-slate-900">Payroll Summary</h2>
+                        <p class="text-slate-500">Calculated wages based on attendance and rates</p>
+                    </header>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6 flex flex-wrap items-end gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Period Start</label>
+                            <input type="date" id="period-start" class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-slate-500 uppercase mb-1">Period End</label>
+                            <input type="date" id="period-end" class="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                        </div>
+                        <button onclick="generatePayroll()" class="bg-slate-800 hover:bg-slate-900 text-white px-5 py-2 rounded-lg font-medium transition-colors flex items-center">
+                            <i class="ph ph-calculator mr-2"></i> Generate Payroll
+                        </button>
+                        <button onclick="exportPayroll()" class="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-5 py-2 rounded-lg font-medium transition-colors flex items-center">
+                            <i class="ph ph-download-simple mr-2"></i> Export CSV
+                        </button>
+                    </div>
+
+                    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse relative">
+                                <thead class="bg-slate-50 text-slate-600 text-xs uppercase tracking-wider border-b border-slate-200">
+                                    <tr>
+                                        <th class="py-3 px-4 font-semibold">Emp ID</th>
+                                        <th class="py-3 px-4 font-semibold">Name</th>
+                                        <th class="py-3 px-4 font-semibold text-center">Days Present</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Reg Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right">OT Hrs</th>
+                                        <th class="py-3 px-4 font-semibold text-right bg-blue-50">Reg Pay</th>
+                                        <th class="py-3 px-4 font-semibold text-right bg-orange-50">OT Pay</th>
+                                        <th class="py-3 px-4 font-semibold text-right">Gross Pay</th>
+                                        <th class="py-3 px-4 font-semibold text-right text-red-500">Deductions</th>
+                                        <th class="py-3 px-4 font-semibold text-right bg-emerald-50 text-emerald-800 font-bold">Net Pay</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="payroll-table-body" class="text-sm text-slate-700 divide-y divide-slate-200">
+                                    <!-- Populated by JS -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Global Page Footer -->
+            <footer class="mt-12 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+                <div class="flex items-center gap-2">
+                    <i class="ph ph-fingerprint text-lg text-primary-500"></i>
+                    <span><strong>PayFlow Pro</strong> • Created by Workplace Team rjvllt</span>
+                </div>
+                <div class="flex items-center gap-4">
+                    <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-green-500"></span> Local Processing Engine</span>
+                    <span>© 2026 PayFlow Pro. All rights reserved.</span>
+                </div>
+            </footer>
+
+        </div>
+    </main>
+
+    <!-- Add Employee Modal -->
+    <div id="employee-modal" class="fixed inset-0 bg-slate-900 bg-opacity-50 z-50 hidden flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-md p-6 transform transition-transform scale-95">
+            <div class="flex justify-between items-center mb-5">
+                <h3 class="text-lg font-bold text-slate-900">Add New Employee</h3>
+                <button onclick="toggleModal('employee-modal')" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            
+            <form id="emp-form" onsubmit="saveEmployee(event)" class="space-y-4">
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Employee ID</label>
+                        <input type="text" id="emp-id" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Daily Rate (₱)</label>
+                        <input type="number" id="emp-rate" step="0.01" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Full Name</label>
+                    <input type="text" id="emp-name" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Position</label>
+                        <input type="text" id="emp-pos" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Department</label>
+                        <input type="text" id="emp-dept" required class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-primary-500 outline-none">
+                    </div>
+                </div>
+                <div class="pt-4 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('employee-modal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium transition-colors">Save Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Batch Import Employee Modal -->
+    <div id="batch-employee-modal" class="fixed inset-0 bg-slate-900 bg-opacity-50 z-50 hidden flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl shadow-xl w-full max-w-lg p-6 transform transition-transform scale-95">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-slate-900">Batch Import Employees</h3>
+                <button onclick="toggleModal('batch-employee-modal')" class="text-slate-400 hover:text-slate-600"><i class="ph ph-x text-xl"></i></button>
+            </div>
+            <p class="text-xs text-slate-500 mb-4">
+                Paste columns directly from an Excel sheet or standard comma-separated text.
+                <br><strong>Order:</strong> <code>Employee ID, Full Name, Position, Department, Daily Rate</code>
+            </p>
+            
+            <form id="batch-emp-form" onsubmit="processBatchEmployees(event)" class="space-y-4">
+                <textarea id="batch-emp-input" class="w-full h-48 p-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500 outline-none font-mono text-xs" placeholder="104,Andres Bonifacio,Supervisor,Operations,1400&#10;105,Apolinario Mabini,Analyst,Finance,1100"></textarea>
+                
+                <div class="pt-2 flex justify-end gap-2">
+                    <button type="button" onclick="toggleModal('batch-employee-modal')" class="px-4 py-2 text-slate-600 hover:bg-slate-100 rounded-lg font-medium transition-colors">Cancel</button>
+                    <button type="submit" class="px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg font-medium transition-colors">Import Roster</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container"></div>
+
+    <!-- Javascript Logic -->
+    <script>
+        // --- State Management ---
+        const state = {
+             employees: [
+                    { id: '2026001', name: 'Kervin Damasco', position: 'Aircon Technician', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026002', name: 'Elmar Mamburam', position: 'Caretaker', department: 'Workplace', dailyRate: 500 },
+                    { id: '2026003', name: 'Freddie Galindez', position: 'Carpenter', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026004', name: 'Esidro Samarita', position: 'Carpenter', department: 'Workplace', dailyRate: 900 },
+                    { id: '2026005', name: 'Jun Ramirez', position: 'Carpenter', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026006', name: 'Noe Ramirez', position: 'Carpenter', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026007', name: 'Nelson Supe', position: 'Carpenter', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026008', name: 'Jason Manggana', position: 'Driver', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026009', name: 'Noel Bagulbagul', position: 'Driver', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026010', name: 'Raffy Driver', position: 'Driver', department: 'Workplace', dailyRate: 650 },
+                    { id: '2026011', name: 'Arnel Aspiras', position: 'Electrician', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026012', name: 'Celso Aspiras', position: 'Electrician', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026013', name: 'Vasquez Marco', position: 'Electrician', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026014', name: 'Guinarez, Marcelo', position: 'Electrician (Foreman)', department: 'Workplace', dailyRate: 1000 },
+                    { id: '2026015', name: 'Adoy Porillo', position: 'Foreman (Construction)', department: 'Workplace', dailyRate: 1000 },
+                    { id: '2026016', name: 'Joseph Sabanal', position: 'Foreman (Construction)', department: 'Workplace', dailyRate: 1000 },
+                    { id: '2026017', name: 'Hermanio Audie', position: 'Foreman (Plumber)', department: 'Workplace', dailyRate: 1000 },
+                    { id: '2026018', name: 'Jonas Guinarez', position: 'Helper', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026019', name: 'Edu Mamburam', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026020', name: 'Emmanuel Macaraeg', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026021', name: 'Jayvert Manalo', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026022', name: 'Joel Bersamina', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026023', name: 'Johny Mamburam', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026024', name: 'Jomar Pepito', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026025', name: 'Jovito Delantina', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026026', name: 'Mark Roi Dela Cruz', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026027', name: 'Romel Camacho', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026028', name: 'Maurice Dela Cruz', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026029', name: 'Renzo Salvador', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026030', name: 'Derick Caspe', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026031', name: 'Abel Olabre', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026032', name: 'Aljun Moreno', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026033', name: 'Andrian Samarita', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026034', name: 'Benjamin Bayginio', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026035', name: 'Ean Dave Alegria', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026036', name: 'Joebert Belador', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026037', name: 'Jun Jun Ursua', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026038', name: 'Junior Tolentino', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026039', name: 'Mark Andrew Galindez', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026040', name: 'Marlon Samarita', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026041', name: 'Noel Macaraeg', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026042', name: 'Osborn Brian', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026043', name: 'Rafael Moreno', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026044', name: 'Roca Benjie', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026045', name: 'Sam Delacruz', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026046', name: 'Velly Ballentor', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026047', name: 'Dodong', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026048', name: 'Aljon Moreno', position: 'Labor', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026049', name: 'Michael Constantino', position: 'Mason', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026050', name: 'Jun Solon Gacayan', position: 'Mason', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026051', name: 'DY Govanny', position: 'Pintor', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026052', name: 'Rey Ortega', position: 'Pintor', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026053', name: 'Andy Lau', position: 'Pintor', department: 'Workplace', dailyRate: 900 },
+                    { id: '2026054', name: 'Nelbert Mansay', position: 'Pintor', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026055', name: 'Nelmar Malunes', position: 'Pintor', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026056', name: 'Larry Pareno', position: 'Plumber', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026057', name: 'Ambrioso C. Carlos', position: 'Professional Electrical Engr.', department: 'Workplace', dailyRate: 6500 },
+                    { id: '2026058', name: 'June Martinez', position: 'Skilled', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026059', name: 'Christian Paculanang', position: 'Welder', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026060', name: 'Odilon Olabre', position: 'Welder', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026061', name: 'Reynald Delantina', position: 'Welder', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026062', name: 'Rodel Carigma', position: 'Welder', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026063', name: 'Vic Salvador', position: 'Welder', department: 'Workplace', dailyRate: 850 },
+                    { id: '2026064', name: 'Mike Ballatan', position: 'Welder', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026065', name: 'Juper Moreno', position: 'Welder', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026066', name: 'Benje Junio', position: 'Welder', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026071', name: 'Bran Jonio', position: 'Welder', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026072', name: 'Dunaway Paz', position: 'Welder', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026073', name: 'Reymart Pondina', position: 'Welder', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026074', name: 'Jason Delos Santos', position: 'Carpenter', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026075', name: 'Kennedy Abing', position: 'Electrician', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026076', name: 'Joemar Navales', position: 'Helper (Electrician)', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026077', name: 'Mark Ballatan', position: 'Driver', department: 'Workplace', dailyRate: 800 },
+                    { id: '2026078', name: 'Mark Justine Galang', position: 'Helper', department: 'Workplace', dailyRate: 650 },
+                    { id: '2026079', name: 'Lance Aeron Espiritu', position: 'Helper', department: 'Workplace', dailyRate: 650 },
+                    { id: '2026080', name: 'Joenaldo Dy', position: 'Pintor', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026081', name: 'Yuri Lacsamana', position: 'Helper', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026082', name: 'Kim Aljun Puntal', position: 'Helper', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026083', name: 'Rogello Desabes', position: 'Helper', department: 'Workplace', dailyRate: 695 },
+                    { id: '2026084', name: 'Christian Rael', position: 'Helper', department: 'Workplace', dailyRate: 650 },
+                    { id: '2026085', name: 'Jayconn Jim Borja', position: 'Helper', department: 'Workplace', dailyRate: 650 },
+                    { id: '2026086', name: 'Raymond Caliguan', position: 'Labor', department: 'Workplace', dailyRate: 510 },
+                    { id: '2026087', name: 'Jures Malupay', position: 'Skilled', department: 'Workplace', dailyRate: 600 },
+                    { id: '2026088', name: 'Leon Dapog Jr.', position: 'Pintor', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026089', name: 'Jayvee Nataba', position: 'Pintor', department: 'Workplace', dailyRate: 700 },
+                    { id: '2026090', name: 'Reysan Dayday', position: 'Driver', department: 'Workplace', dailyRate: 750 },
+                    { id: '2026091', name: 'Ashley Dela Cruz', position: 'Helper', department: 'Workplace', dailyRate: 700 }
+                 ],
+             
+            rawLogs: [],
+            attendance: [],
+            payroll: []
+        };
+
+        // Formatters
+        const currencyFormatter = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
+        
+        // --- UI & Utilities ---
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(el => {
+                el.classList.remove('active', 'bg-primary-50', 'text-primary-600', 'font-semibold', 'border-primary-600');
+                el.classList.add('text-slate-600', 'border-transparent');
+                el.style.borderRightWidth = '0px';
+            });
+
+            document.getElementById(`view-${tabId}`).classList.add('active');
+            
+            const navItem = document.getElementById(`nav-${tabId}`);
+            if(navItem) {
+                navItem.classList.add('active', 'bg-primary-50', 'text-primary-600', 'font-semibold');
+                navItem.classList.remove('text-slate-600');
+                navItem.style.borderRight = '3px solid #2563eb';
+            }
+
+            if(tabId === 'dashboard') updateDashboard();
+        }
+
+        function toggleModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+                setTimeout(() => modal.firstElementChild.classList.remove('scale-95', 'opacity-0'), 10);
+            } else {
+                modal.firstElementChild.classList.add('scale-95', 'opacity-0');
+                setTimeout(() => modal.classList.add('hidden'), 200);
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            toast.className = `toast toast-${type}`;
+            toast.innerHTML = `<div class="flex items-center"><i class="ph ${type === 'success' ? 'ph-check-circle' : type === 'error' ? 'ph-warning-circle' : 'ph-info'} text-xl mr-2"></i><span>${message}</span></div>`;
+            
+            container.appendChild(toast);
+            setTimeout(() => toast.classList.add('show'), 10);
+            
+            setTimeout(() => {
+                toast.classList.remove('show');
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+
+        function detectDelimiter(line) {
+            const commas = (line.match(/,/g) || []).length;
+            const tabs = (line.match(/\t/g) || []).length;
+            const semicolons = (line.match(/;/g) || []).length;
+            
+            if (tabs > commas && tabs > semicolons) return '\t';
+            if (semicolons > commas && semicolons > tabs) return ';';
+            return ',';
+        }
+
+        // --- Time Parsing & Robust Date Handling ---
+        function parseDateTime(dtStr) {
+            if (!dtStr || dtStr.trim() === '') return null;
+            dtStr = dtStr.replace(/^["']|["']$/g, '').trim();
+            
+            let d = new Date(dtStr);
+            
+            if (isNaN(d.getTime())) {
+                const parts = dtStr.split(/[\s/:\-.]+/);
+                if (parts.length >= 5) {
+                    let month, day, year, hour = 0, minute = 0, second = 0;
+                    
+                    if (parts[0].length === 4) { // Format: YYYY-MM-DD
+                        year = parseInt(parts[0]);
+                        month = parseInt(parts[1]) - 1;
+                        day = parseInt(parts[2]);
+                    } else { // Format: MM/DD/YYYY or DD/MM/YYYY
+                        const p0 = parseInt(parts[0]);
+                        const p1 = parseInt(parts[1]);
+                        if (p0 > 12) {
+                            day = p0;
+                            month = p1 - 1;
+                        } else {
+                            month = p0 - 1;
+                            day = p1;
+                        }
+                        year = parseInt(parts[2]);
+                        if (year < 100) year += 2000;
+                    }
+                    
+                    hour = parseInt(parts[3]);
+                    minute = parseInt(parts[4]);
+                    if (parts[5]) second = parseInt(parts[5]);
+                    
+                    if (dtStr.toLowerCase().includes('pm') && hour < 12) hour += 12;
+                    if (dtStr.toLowerCase().includes('am') && hour === 12) hour = 0;
+                    
+                    d = new Date(year, month, day, hour, minute, second);
+                }
+            }
+
+            if (isNaN(d.getTime())) return null;
+
+            const dateStr = d.toLocaleDateString('en-CA'); 
+            const timeStr = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+            const hours = d.getHours() + (d.getMinutes() / 60) + (d.getSeconds() / 3600);
+
+            return { dateObj: d, dateStr, timeStr, hours };
+        }
+
+        function formatDecimalHoursToTime(decimalHours) {
+            if (decimalHours === null || decimalHours === undefined || isNaN(decimalHours)) return '--:--';
+            const h = Math.floor(decimalHours);
+            const m = Math.round((decimalHours - h) * 60);
+            const period = h >= 12 ? 'PM' : 'AM';
+            let displayH = h % 12;
+            if (displayH === 0) displayH = 12;
+            return `${displayH.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')} ${period}`;
+        }
+
+        function downloadCSV(csvContent, fileName) {
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement("a");
+            link.setAttribute("href", url);
+            link.setAttribute("download", fileName);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function exportEmployees() {
+            if (state.employees.length === 0) {
+                showToast('No employees to export', 'error');
+                return;
+            }
+            let csv = 'Employee ID,Name,Position,Department,Daily Rate,Hourly Rate,OT Rate\n';
+            state.employees.forEach(emp => {
+                csv += `"${emp.id}","${emp.name}","${emp.position}","${emp.department}",${emp.dailyRate},${emp.hourlyRate.toFixed(2)},${emp.overtimeRate.toFixed(2)}\n`;
+            });
+            downloadCSV(csv, 'employee_master.csv');
+            showToast('Employee roster exported successfully', 'success');
+        }
+
+        function exportAttendance() {
+            if (state.attendance.length === 0) {
+                showToast('No attendance records to export', 'error');
+                return;
+            }
+            let csv = 'Employee ID,Date,Actual In,Actual Out,Adjusted In,Gross Hours,Break Deduction,Net Rendered Hours,Regular Hours,Overtime Hours,Remarks\n';
+            state.attendance.forEach(att => {
+                csv += `"${att.id}","${att.date}","${formatDecimalHoursToTime(att.actualIn)}","${formatDecimalHoursToTime(att.actualOut)}","${formatDecimalHoursToTime(att.adjustedIn)}",${att.gross.toFixed(2)},${att.breakDed.toFixed(2)},${att.net.toFixed(2)},${att.reg.toFixed(2)},${att.ot.toFixed(2)},"${att.remarks}"\n`;
+            });
+            downloadCSV(csv, 'attendance_extract.csv');
+            showToast('Attendance extract exported successfully', 'success');
+        }
+
+        function exportPayroll() {
+            if (state.payroll.length === 0) {
+                showToast('No payroll records to export. Generate payroll first.', 'error');
+                return;
+            }
+            let csv = 'Employee ID,Name,Days Present,Regular Hours,Overtime Hours,Regular Pay,Overtime Pay,Gross Pay,Deductions,Net Pay\n';
+            state.payroll.forEach(pay => {
+                csv += `"${pay.id}","${pay.name}",${pay.days},${pay.regHrs.toFixed(2)},${pay.otHrs.toFixed(2)},${pay.regPay.toFixed(2)},${pay.otPay.toFixed(2)},${pay.grossPay.toFixed(2)},${pay.deductions.toFixed(2)},${pay.netPay.toFixed(2)}\n`;
+            });
+            downloadCSV(csv, 'payroll_summary.csv');
+            showToast('Payroll summary exported successfully', 'success');
+        }
+
+        // --- Employee Master Functions ---
+        function renderEmployees() {
+            const tbody = document.getElementById('employee-table-body');
+            tbody.innerHTML = '';
+            
+            state.employees.forEach((emp, index) => {
+                const hourly = emp.dailyRate / 8;
+                const otRate = hourly * 1.25;
+                
+                emp.hourlyRate = hourly;
+                emp.overtimeRate = otRate;
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-medium">${emp.id}</td>
+                    <td class="py-3 px-4">${emp.name}</td>
+                    <td class="py-3 px-4">${emp.position}</td>
+                    <td class="py-3 px-4">
+                        <span class="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs">${emp.department}</span>
+                    </td>
+                    <td class="py-3 px-4 text-right">${currencyFormatter.format(emp.dailyRate)}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">${currencyFormatter.format(hourly)}</td>
+                    <td class="py-3 px-4 text-right text-slate-500">${currencyFormatter.format(otRate)}</td>
+                    <td class="py-3 px-4 text-center">
+                        <button onclick="deleteEmployee(${index})" class="text-red-500 hover:text-red-700 transition-colors"><i class="ph ph-trash"></i></button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updateDashboard();
+        }
+
+        function saveEmployee(e) {
+            e.preventDefault();
+            const newEmp = {
+                id: document.getElementById('emp-id').value.trim(),
+                name: document.getElementById('emp-name').value.trim(),
+                position: document.getElementById('emp-pos').value.trim(),
+                department: document.getElementById('emp-dept').value.trim(),
+                dailyRate: parseFloat(document.getElementById('emp-rate').value)
+            };
+            
+            const existingIndex = state.employees.findIndex(em => em.id === newEmp.id);
+            if(existingIndex >= 0) {
+                state.employees[existingIndex] = newEmp;
+                showToast('Employee updated successfully', 'success');
+            } else {
+                state.employees.push(newEmp);
+                showToast('Employee added successfully', 'success');
+            }
+            
+            document.getElementById('emp-form').reset();
+            toggleModal('employee-modal');
+            renderEmployees();
+        }
+
+        window.deleteEmployee = function(index) {
+            state.employees.splice(index, 1);
+            renderEmployees();
+            showToast('Employee deleted', 'info');
+        }
+
+        function processBatchEmployees(e) {
+            e.preventDefault();
+            const text = document.getElementById('batch-emp-input').value.trim();
+            if (!text) {
+                showToast('Please provide employee data first', 'error');
+                return;
+            }
+
+            const lines = text.split('\n');
+            let addedCount = 0;
+            let updatedCount = 0;
+
+            lines.forEach(line => {
+                if (line.trim() === '') return;
+                const delimiter = detectDelimiter(line);
+                const cols = line.split(delimiter).map(c => c.trim().replace(/^["']|["']$/g, ''));
+                
+                if (cols.length >= 2) {
+                    const id = cols[0];
+                    const name = cols[1];
+                    const position = cols[2] || 'Staff';
+                    const department = cols[3] || 'General';
+                    const dailyRate = parseFloat(cols[4]) || 600;
+
+                    if (id && name) {
+                        const newEmp = { id, name, position, department, dailyRate };
+                        const existingIndex = state.employees.findIndex(em => em.id === id);
+                        if (existingIndex >= 0) {
+                            state.employees[existingIndex] = newEmp;
+                            updatedCount++;
+                        } else {
+                            state.employees.push(newEmp);
+                            addedCount++;
+                        }
+                    }
+                }
+            });
+
+            document.getElementById('batch-emp-form').reset();
+            toggleModal('batch-employee-modal');
+            renderEmployees();
+            showToast(`Batch Loaded: ${addedCount} added, ${updatedCount} updated`, 'success');
+        }
+
+        // --- Raw Logs Functions ---
+        function loadSampleLogs() {
+            const sample = `Employee ID,Punch Date and Time,Device Number,Punch State,Verification Type,Work Code
+2026001,2026-05-20 07:45:00,1,1,1,0
+2026001,2026-05-20 17:15:00,1,0,1,0
+2026002,2026-05-20 07:50:00,1,1,1,0
+2026002,2026-05-20 19:30:00,1,0,1,0
+2026003,2026-05-20 08:15:00,1,1,1,0
+2026003,2026-05-20 18:00:00,1,0,1,0
+2026004,2026-05-20 07:40:00,1,1,1,0
+2026005,2026-05-20 17:10:00,1,0,1,0`;
+            document.getElementById('csv-input').value = sample;
+            showToast('Sample data populated. Press Process Logs.', 'info');
+        }
+
+        function clearLogs() {
+            document.getElementById('csv-input').value = '';
+            state.rawLogs = [];
+            state.attendance = [];
+            renderLogs();
+            renderAttendance();
+            showToast('Logs cleared', 'info');
+        }
+
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('csv-input').value = e.target.result;
+                showToast(`Loaded "${file.name}"! Directing to parsing...`, 'success');
+                processCSV();
+            };
+            reader.readAsText(file);
+        }
+
+        function processCSV() {
+            const text = document.getElementById('csv-input').value.trim();
+            if (!text) {
+                showToast('No raw data found to process', 'error');
+                return;
+            }
+
+            const lines = text.split('\n');
+            const parsed = [];
+            const firstRow = lines[0] || '';
+            const delimiter = detectDelimiter(firstRow);
+            
+            let startIndex = 0;
+            const firstRowCols = firstRow.split(delimiter);
+            const isHeader = isNaN(Number(firstRowCols[0].trim())) && 
+                             (firstRowCols[0].toLowerCase().includes('emp') || 
+                              firstRowCols[0].toLowerCase().includes('id') || 
+                              (firstRowCols[1] && firstRowCols[1].toLowerCase().includes('punch')) || 
+                              (firstRowCols[1] && firstRowCols[1].toLowerCase().includes('date')));
+            
+            if (isHeader) {
+                startIndex = 1;
+            }
+
+            for (let i = startIndex; i < lines.length; i++) {
+                const line = lines[i].trim();
+                if (line === '') continue;
+                
+                const cols = line.split(delimiter);
+                if (cols.length >= 2) {
+                    const rawID = cols[0].trim().replace(/^["']|["']$/g, '');
+                    const rawTimeStr = cols[1].trim();
+                    const parsedTime = parseDateTime(rawTimeStr);
+                    
+                    if (parsedTime) {
+                        parsed.push({
+                            id: rawID,
+                            rawDatetime: rawTimeStr,
+                            device: cols[2] ? cols[2].trim().replace(/^["']|["']$/g, '') : '',
+                            state: cols[3] ? cols[3].trim().replace(/^["']|["']$/g, '') : '',
+                            verification: cols[4] ? cols[4].trim().replace(/^["']|["']$/g, '') : '',
+                            workCode: cols[5] ? cols[5].trim().replace(/^["']|["']$/g, '') : '',
+                            dateStr: parsedTime.dateStr,
+                            timeStr: parsedTime.timeStr,
+                            hours: parsedTime.hours
+                        });
+                    }
+                }
+            }
+
+            if (parsed.length === 0) {
+                showToast('Error parsing data. Please verify your date/column layout.', 'error');
+                return;
+            }
+
+            state.rawLogs = parsed;
+            renderLogs();
+            showToast(`Successfully processed ${parsed.length} raw punches!`, 'success');
+            generateAttendance();
+        }
+
+        function renderLogs() {
+            const tbody = document.getElementById('logs-table-body');
+            tbody.innerHTML = '';
+            
+            if (state.rawLogs.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-slate-400">No logs found. Paste biometric records or upload a file.</td></tr>`;
+                updateDashboard();
+                return;
+            }
+
+            state.rawLogs.forEach(log => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50";
+                tr.innerHTML = `
+                    <td class="py-2 px-4 font-medium">${log.id}</td>
+                    <td class="py-2 px-4">${log.rawDatetime}</td>
+                    <td class="py-2 px-4 text-slate-500">${log.device}</td>
+                    <td class="py-2 px-4 text-slate-500">${log.state}</td>
+                    <td class="py-2 px-4 text-slate-500">${log.verification}</td>
+                    <td class="py-2 px-4 text-slate-500">${log.workCode}</td>
+                    <td class="py-2 px-4 bg-blue-50/50 font-mono text-xs text-blue-900">${log.dateStr}</td>
+                    <td class="py-2 px-4 bg-blue-50/50 font-mono text-xs text-blue-900">${log.timeStr}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updateDashboard();
+        }
+
+        // --- Attendance Extract Functions ---
+        function generateAttendance() {
+            if (state.rawLogs.length === 0) {
+                showToast('No raw logs to generate attendance records', 'error');
+                return;
+            }
+
+            const groupedLogs = {};
+            
+            state.rawLogs.forEach(log => {
+                const key = `${log.id}_${log.dateStr}`;
+                if (!groupedLogs[key]) {
+                    groupedLogs[key] = { id: log.id, date: log.dateStr, punches: [] };
+                }
+                groupedLogs[key].punches.push(log);
+            });
+
+            state.attendance = [];
+
+            Object.values(groupedLogs).forEach(group => {
+                const punches = group.punches;
+                
+                // Earliest punch >= 6:00 AM and before 5:00 PM
+                const validIns = punches.filter(p => p.hours >= 6.0 && p.hours < 17.0).sort((a, b) => a.hours - b.hours);
+                const actualInLog = validIns.length > 0 ? validIns[0] : null;
+                const actualInHours = actualInLog ? actualInLog.hours : null;
+
+                // Latest punch >= 5:00 PM
+                const validOuts = punches.filter(p => p.hours >= 17.0).sort((a, b) => b.hours - a.hours);
+                const actualOutLog = validOuts.length > 0 ? validOuts[0] : null;
+                const actualOutHours = actualOutLog ? actualOutLog.hours : null;
+
+                let adjustedInHours = null;
+                if (actualInHours !== null) {
+                    adjustedInHours = Math.max(actualInHours, 8.0);
+                }
+
+                let grossHrs = 0;
+                let breakDeduction = 0;
+                let netHrs = 0;
+                let regHrs = 0;
+                let otHrs = 0;
+                let remarks = "";
+                let lateMins = 0;
+
+                // Evaluate attendance status
+                if (actualInHours !== null && actualOutHours !== null) {
+                    // Scenario A: Standard Complete Log (Both punches available)
+                    grossHrs = actualOutHours - adjustedInHours;
+                    breakDeduction = 1.0; 
+                    netHrs = Math.max(0, grossHrs - breakDeduction);
+                    regHrs = Math.min(8.0, netHrs);
+                    
+                    // Late Minute calculation if punch-in exceeds 8:00 AM
+                    if (actualInHours > 8.0) {
+                        lateMins = Math.round((actualInHours - 8.0) * 60);
+                    }
+
+                    const isLate = actualInHours > 8.0;
+                    if (isLate) {
+                        otHrs = 0;
+                        remarks = "Late";
+                    } else {
+                        const rawOtHrs = Math.max(0, netHrs - 8.0);
+                        otHrs = Math.floor(rawOtHrs); // Per whole-hour basis
+                        remarks = otHrs > 0 ? "With Overtime" : "Complete Log";
+                    }
+                } else if (actualInHours !== null && actualOutHours === null) {
+                    // Scenario B: Has Time In, but NO Time Out -> Automatic Halfday
+                    remarks = "Halfday (No Out)";
+                    netHrs = 4.0;
+                    regHrs = 4.0;
+                    grossHrs = 4.0;
+                    breakDeduction = 0.0;
+                    otHrs = 0;
+                    if (actualInHours > 8.0) {
+                        lateMins = Math.round((actualInHours - 8.0) * 60);
+                    }
+                } else if (actualInHours === null && actualOutHours !== null) {
+                    // Scenario C: NO Time In, but has Time Out -> Automatic Halfday
+                    remarks = "Halfday (No In)";
+                    netHrs = 4.0;
+                    regHrs = 4.0;
+                    grossHrs = 4.0;
+                    breakDeduction = 0.0;
+                    otHrs = 0;
+                    lateMins = 0;
+                } else {
+                    // Scenario D: Absolute absence/incomplete (No valid punches for both)
+                    remarks = "Incomplete Log";
+                    netHrs = 0.0;
+                    regHrs = 0.0;
+                    grossHrs = 0.0;
+                    breakDeduction = 0.0;
+                    otHrs = 0;
+                    lateMins = 0;
+                }
+
+                state.attendance.push({
+                    id: group.id,
+                    date: group.date,
+                    actualIn: actualInHours,
+                    actualOut: actualOutHours,
+                    adjustedIn: adjustedInHours,
+                    gross: grossHrs,
+                    breakDed: breakDeduction,
+                    net: netHrs,
+                    reg: regHrs,
+                    ot: otHrs,
+                    lateMins: lateMins,
+                    remarks: remarks
+                });
+            });
+
+            state.attendance.sort((a, b) => {
+                if (a.date === b.date) return a.id.localeCompare(b.id);
+                return a.date.localeCompare(b.date);
+            });
+
+            renderAttendance();
+            showToast('Calculated attendance with dynamic half-day assignments', 'success');
+        }
+
+        function renderAttendance() {
+            const tbody = document.getElementById('attendance-table-body');
+            tbody.innerHTML = '';
+            
+            if (state.attendance.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="12" class="text-center py-8 text-slate-400">No calculations performed yet. Process raw logs first.</td></tr>`;
+                updateDashboard();
+                return;
+            }
+
+            state.attendance.forEach(att => {
+                let rowClass = "hover:bg-slate-50 ";
+                let remarkStyle = "bg-green-100 text-green-800";
+                
+                if (att.remarks.includes("Halfday")) {
+                    rowClass += "bg-blue-50/20 ";
+                    remarkStyle = "bg-blue-100 text-blue-800 font-medium";
+                } else if (att.remarks.includes("No Valid") || att.remarks.includes("Incomplete")) {
+                    rowClass += "bg-red-50/30 ";
+                    remarkStyle = "bg-red-100 text-red-800";
+                } else if (att.remarks === "Late") {
+                    remarkStyle = "bg-orange-100 text-orange-800";
+                } else if (att.remarks === "With Overtime") {
+                    remarkStyle = "bg-emerald-100 text-emerald-800";
+                }
+
+                const tr = document.createElement('tr');
+                tr.className = rowClass;
+                tr.innerHTML = `
+                    <td class="py-2 px-4 font-medium text-slate-800">${att.id}</td>
+                    <td class="py-2 px-4 whitespace-nowrap">${att.date}</td>
+                    <td class="py-2 px-4">${formatDecimalHoursToTime(att.actualIn)}</td>
+                    <td class="py-2 px-4">${formatDecimalHoursToTime(att.actualOut)}</td>
+                    <td class="py-2 px-4 bg-primary-50 font-medium text-primary-900">${formatDecimalHoursToTime(att.adjustedIn)}</td>
+                    <td class="py-2 px-4 text-right">${att.gross.toFixed(2)}</td>
+                    <td class="py-2 px-4 text-right text-red-500">${att.breakDed.toFixed(2)}</td>
+                    <td class="py-2 px-4 text-right font-bold bg-emerald-50 text-emerald-900">${att.net.toFixed(2)}</td>
+                    <td class="py-2 px-4 text-right">${att.reg.toFixed(2)}</td>
+                    <td class="py-2 px-4 text-right ${att.ot > 0 ? 'text-orange-600 font-bold' : 'text-slate-400'}">${att.ot.toFixed(2)}</td>
+                    <td class="py-2 px-4 text-right ${att.lateMins > 0 ? 'text-red-600 font-bold' : 'text-slate-400'}">${att.lateMins}</td>
+                    <td class="py-2 px-4"><span class="px-2 py-1 rounded-full text-xs font-semibold ${remarkStyle}">${att.remarks}</span></td>
+                `;
+                tbody.appendChild(tr);
+            });
+            updateDashboard();
+        }
+
+        // --- Payroll Summary Functions ---
+        function generatePayroll() {
+            if (state.attendance.length === 0) {
+                showToast('Generate attendance extraction first', 'error');
+                return;
+            }
+
+            const startDate = document.getElementById('period-start').value;
+            const endDate = document.getElementById('period-end').value;
+
+            let filteredAtt = state.attendance;
+            if (startDate) {
+                filteredAtt = filteredAtt.filter(a => a.date >= startDate);
+            }
+            if (endDate) {
+                filteredAtt = filteredAtt.filter(a => a.date <= endDate);
+            }
+
+            const payrollMap = {};
+            
+            filteredAtt.forEach(att => {
+                if (!payrollMap[att.id]) {
+                    payrollMap[att.id] = { id: att.id, days: 0, regHrs: 0, otHrs: 0, lateMins: 0 };
+                }
+                if (att.net > 0) {
+                    payrollMap[att.id].days += (att.net >= 8.0) ? 1.0 : 0.5; 
+                    payrollMap[att.id].regHrs += att.reg;
+                    payrollMap[att.id].otHrs += att.ot;
+                    payrollMap[att.id].lateMins += att.lateMins;
+                }
+            });
+
+            state.payroll = [];
+
+            Object.values(payrollMap).forEach(pay => {
+                const emp = state.employees.find(e => e.id === pay.id);
+                if (emp) {
+                    const regPay = pay.regHrs * emp.hourlyRate;
+                    const otPay = pay.otHrs * emp.overtimeRate;
+                    const grossPay = regPay + otPay;
+                    
+                    const deductions = pay.lateMins * (emp.hourlyRate / 60); 
+                    const netPay = Math.max(0, grossPay - deductions);
+
+                    state.payroll.push({
+                        ...pay,
+                        name: emp.name,
+                        regPay,
+                        otPay,
+                        grossPay,
+                        deductions,
+                        netPay
+                    });
+                }
+            });
+
+            state.payroll.sort((a, b) => a.name.localeCompare(b.name));
+            renderPayroll();
+            showToast('Payroll compiled successfully', 'success');
+        }
+
+        function renderPayroll() {
+            const tbody = document.getElementById('payroll-table-body');
+            tbody.innerHTML = '';
+            
+            if (state.payroll.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="10" class="text-center py-8 text-slate-400">No payroll records compiled for the selected dates.</td></tr>`;
+                return;
+            }
+
+            let tGross = 0, tNet = 0, tDeductions = 0;
+
+            state.payroll.forEach(pay => {
+                tGross += pay.grossPay;
+                tNet += pay.netPay;
+                tDeductions += pay.deductions;
+
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50";
+                tr.innerHTML = `
+                    <td class="py-3 px-4 font-medium text-slate-800">${pay.id}</td>
+                    <td class="py-3 px-4">${pay.name}</td>
+                    <td class="py-3 px-4 text-center font-semibold text-slate-600">${pay.days}</td>
+                    <td class="py-3 px-4 text-right">${pay.regHrs.toFixed(2)}</td>
+                    <td class="py-3 px-4 text-right">${pay.otHrs.toFixed(2)}</td>
+                    <td class="py-3 px-4 text-right bg-blue-50/30">${currencyFormatter.format(pay.regPay)}</td>
+                    <td class="py-3 px-4 text-right bg-orange-50/30">${currencyFormatter.format(pay.otPay)}</td>
+                    <td class="py-3 px-4 text-right font-semibold">${currencyFormatter.format(pay.grossPay)}</td>
+                    <td class="py-3 px-4 text-right text-red-500 font-medium">${currencyFormatter.format(pay.deductions)}</td>
+                    <td class="py-3 px-4 text-right font-bold bg-emerald-50 text-emerald-800">${currencyFormatter.format(pay.netPay)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            const trTotal = document.createElement('tr');
+            trTotal.className = "bg-slate-100 font-bold border-t-2 border-slate-300";
+            trTotal.innerHTML = `
+                <td colspan="7" class="py-4 px-4 text-right text-slate-700">GRAND TOTAL</td>
+                <td class="py-4 px-4 text-right text-slate-900">${currencyFormatter.format(tGross)}</td>
+                <td class="py-4 px-4 text-right text-red-600">${currencyFormatter.format(tDeductions)}</td>
+                <td class="py-4 px-4 text-right text-emerald-700">${currencyFormatter.format(tNet)}</td>
+            `;
+            tbody.appendChild(trTotal);
+        }
+
+        // --- Dashboard Update Routine ---
+        function updateDashboard() {
+            document.getElementById('dash-emp-count').innerText = state.employees.length;
+            document.getElementById('dash-log-count').innerText = state.rawLogs.length;
+            document.getElementById('dash-att-count').innerText = state.attendance.length;
+            
+            const anomalies = state.attendance.filter(a => a.remarks.includes("No Valid") || a.remarks.includes("Incomplete") || a.remarks.includes("Halfday")).length;
+            document.getElementById('dash-anomaly-count').innerText = anomalies;
+            
+            if (anomalies > 0) {
+                document.getElementById('dash-anomaly-count').parentElement.parentElement.classList.add('border-orange-300', 'bg-orange-50');
+            } else {
+                document.getElementById('dash-anomaly-count').parentElement.parentElement.classList.remove('border-orange-300', 'bg-orange-50');
+            }
+        }
+
+        // --- System Start ---
+        window.onload = () => {
+            const now = new Date();
+            const firstDay = new Date(now.getFullYear(), now.getMonth(), 1).toLocaleDateString('en-CA');
+            const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).toLocaleDateString('en-CA');
+            
+            document.getElementById('period-start').value = firstDay;
+            document.getElementById('period-end').value = lastDay;
+
+            renderEmployees();
+            updateDashboard();
+        };
+
+    </script>
+</body>
+</html>
